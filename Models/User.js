@@ -4,18 +4,34 @@ const Schema = mongoose.Schema;
 
 const UserSchema = new Schema({
     name: {
-        type: String, 
+        type: String,
         required: true,
     },
     email: {
-        type: String, 
+        type: String,
         required: true,
-        uniquie: true
+        unique: true
     },
+    phone: String,
     password: {
-        type: String, 
+        type: String,
         required: true,
     },
+    role: {
+        type: String,
+        required: true,
+        enum: ['Owner', 'Manager', 'Employee'],
+        default: 'Employee'
+    },
+    storeIds: [{
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Store'
+    }],
+    resetToken: String,
+    resetTokenExpiry: Date
+
+}, {
+    timestamps: true,
 })
 
 const UserModel = mongoose.model('users', UserSchema);

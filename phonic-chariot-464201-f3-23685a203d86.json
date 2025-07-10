@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "phonic-chariot-464201-f3",
+  "private_key_id": "23685a203d86646c09fa1421473aa91a5e3a6d52",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCkzjKxsvR+6DER\n6eAhdFapg+uN6ebZfq1GSRAM4DYfhBjdXRbk3ekOQ+V97h5e40bq92lGgmwlkEMz\ne3T3xNemRrirFIzsOKl4lextJDcQU6vYXBPECrTkthKjK0WuxxLAHfK+JUGy95AR\nM+FEWNIxsRviZ2Hp61iMm22p7QJg7hSE3aZaFGCJMA6wTA+s0wiwWXJRrqHXkyGC\nseYq7c54Bf975A29vibLeiIyFtAe5Kuk3NX1EndgR35+EJwC2S5D3mnKcVMZRobj\nNULq17eozPU2be35RdtbYD7iZA3jq9AMbWFydCFDY3XX8fskiFzuElUbV+eszQyS\na/nENJCLAgMBAAECggEAGPRCkiGUtSVB+Ne+4OdAEAmHle9qza1JXgZwxbequk7t\ngjyMMOS2WztF+TF1q8x3eoXdN5ib+NFv5iW1alGF4wl7q3vrHVbfDQE2fA2Aa5p1\nFMesaSzDLeEGer/HR1WhWIcFsGuXwm+LLZpQwQvp7S2cw+//esSbSH8TCyh2Cb2v\nF5MtLLvv6Twf/9t2oAeiF0th5X/avgmRcdNKccvcPR1qIbtxAoPPvYab4jnLzf6L\nTNdOsfHTVlaNE/G2m0oC7MG4ihNmGaFvOk9La0VOWJE1rEBGvZhNLoRS5/wV1nwZ\nO/9u6W1LhlaKwYB5OKo71esx96BuBQd/Fmc0BnZIMQKBgQDj5fR03MhkfU0+L9Mv\nxdqDTsQPDAgzoRyLuszveMyms9L+zB6xmClHTjOeEGIz7nXsRhZBrb2NxbTuObG9\nQa1fmXzrdYlYbx7Y0Hzj+z5QT4Kp2s9D6bUaPoNjE/KCinWP/UahvGDfAGuPy/HQ\n7qS0rqgueKdBQ2dGyFGXSltcRwKBgQC5IJkZAETvCAPw/YTvf0Y0IO5Bl4Eafj3p\ngG7JIEc2+qigJ/cYm/1HVXx7rs95MhMdZKi8CzE1r5MlasWMXXAqd/j2OlGgCUrC\nkCuBNxeMLJF9dDKhyqiSS2FajTN/I9i295+uv511dDBVSSlI+9LtZidNntyZ9Oyo\nWSK7awy/nQKBgFjR2JJrMdaoVyBzdzVZQS6H1jWfFNs6YWu74/8471nRH9yaJSRG\nD2BxBAEIlZ1zxJXPQwFZ+1Rzx25JIhKGtFFb+qmx51OGC1mo9+PKmaCnPF+CneD0\nBtcxofdNYOirmeICbjK+vmprOYCTla0+NQcOQxHJiDYRVQDrNZFnM3AlAoGBAITQ\nuEXRhaMf0wQQPlE8tHctsQFp2nvRWkWtmM2+1JjDGDtesM39C6cj051AeyTuIfyS\nfOP7+6ASiLTtdzEO0CwHypuMl4cDY5lWqX+YsNImH3Mr7C9bH7llT0ER0IJEi3Qp\nD2zll+fuJcbqKC5uTJN5GHV9pbLmnurgmCRx1sGZAoGAE2MJuvT01r60Rb8XKfMM\n83X3QAnqHtyP1ZhqTaY9+mvplnlQweJF3jfyatovV30bthhmn3H56htJrZoyh4ZF\n7FxefWMWLV+z5rsIG/IK4mNJKDM+eVqcerwRHE3UlgwmyoUvMKbszdNa9Dz192PZ\n2174M7kx/r1P33nOhxWJnw0=\n-----END PRIVATE KEY-----\n",
+  "client_email": "smartstore-systems@phonic-chariot-464201-f3.iam.gserviceaccount.com",
+  "client_id": "101424240082241637168",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/smartstore-systems%40phonic-chariot-464201-f3.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}

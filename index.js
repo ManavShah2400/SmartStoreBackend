@@ -1,19 +1,34 @@
 const express = require('express');
 const app = express();
-const bodyParser = require('body-parser');
 const cors = require('cors');
-const authRoute = require('./Routes/AuthRouter');
-
 require('dotenv').config();
-require('./Models/db')
+require('./Models/db');
+
+// Routes
+const authRoute = require('./Routes/AuthRouter');
+const storeRoute = require('./Routes/storeDetailsRoutes');
+const inventoryRoute = require('./Routes/InventoryRoutes');
+const staffRoute = require('./Routes/staffRoutes');
+const schdeuleRoute = require('./Routes/SchedulingRoutes');
+const taskRoute = require('./Routes/TaskRoutes');
+const invoiceRoute = require('./Routes/invoiceRoutes');
+
 const PORT = process.env.PORT || 8080;
 
-
-app.use(bodyParser.json());
-//After the database is ready, change the following line to make server more secrure
+// Middleware
 app.use(cors());
-app.use('/auth', authRoute);
+app.use(express.json());
 
+// API Routes
+app.use('/auth', authRoute);
+app.use('/store', storeRoute);
+app.use('/inventory', inventoryRoute);
+app.use('/staff', staffRoute);
+app.use('/schedule',schdeuleRoute);
+app.use('/task', taskRoute);
+app.use('/invoice', invoiceRoute);
+
+// Server Start
 app.listen(PORT, () => {
-    console.log(`Server is running on ${PORT}`)
+  console.log(`Server is running on ${PORT}`);
 });
