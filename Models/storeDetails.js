@@ -22,30 +22,15 @@ const storeDetailsSchema = new Schema({
         type: String,
         required: true
     },
-    streetAddress: {
-        type: String,
-        required: true,
-    },
-    city: {
-        type: String,
-        required: true,
-    },
-    state: {
-        type: String,
-        required: true,
-    },
-    zipCode: {
-        type: String,
-        required: true,
-    },
-    country: {
-        type: String,
-        required: true,
-    },
-    staff: {
+    streetAddress: String,
+    city: String,
+    state: String,
+    zipCode: String,
+    country: String,
+    staff: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: 'users',
-    },
+    }],
     markups: [markupSchema],
     defaultMarkup: {
         type: Number,

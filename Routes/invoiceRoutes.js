@@ -1,14 +1,26 @@
 const express = require("express");
 const multer = require("multer");
-const InvoiceController = require("../Controllers/InvoiceController");
+const InvoiceController = require('../Controllers/InvoiceController')
+const fs = require("fs");
+const axios = require("axios");
+const {
+    TextractClient,
+    AnalyzeDocumentCommand,
+} = require("@aws-sdk/client-textract");
+
 const router = express.Router();
 const upload = multer({ dest: "uploads/" });
-const verifyToken = require("../middlewares/uservalidation");
 
-//To upload Invoice
-router.post("/upload", upload.single("file"), verifyToken, InvoiceController.uploadInvoice);
+// Textract Client (v3 SDK)
+const textractClient = new TextractClient({
+    region: "us-east-1",
+    credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    },
+});
 
-//To save Invoice
-router.post("/save_Inovice", verifyToken, InvoiceController.saveInvoice);
+// Upload route
+router.post("/upload", upload.single("file"), InvoiceController.uploadInvoice);
 
 module.exports = router;

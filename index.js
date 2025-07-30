@@ -12,6 +12,7 @@ const staffRoute = require('./Routes/staffRoutes');
 const schdeuleRoute = require('./Routes/SchedulingRoutes');
 const taskRoute = require('./Routes/TaskRoutes');
 const invoiceRoute = require('./Routes/invoiceRoutes');
+const invoiceTypeRoute = require('./Routes/InvoiceTypeRoutes');
 
 const PORT = process.env.PORT || 8080;
 
@@ -27,6 +28,7 @@ app.use('/staff', staffRoute);
 app.use('/schedule',schdeuleRoute);
 app.use('/task', taskRoute);
 app.use('/invoice', invoiceRoute);
+app.use('/invoiceType', invoiceTypeRoute);
 
 // Server Start
 app.listen(PORT, () => {

@@ -20,7 +20,7 @@ const createSchdeule = async (req, res) => {
             note
         })
         const savedSchedule = await newSchdeule.save();
-        res.status(200).json({ message: "Schedule selected successfully", success: true, data: savedSchedule });
+        res.status(201).json({ message: "Schedule created successfully", success: true, data: savedSchedule });
     } catch (err) {
         res.status(500).json({ message: "Internal Server Error", success: false, error: err });
     }

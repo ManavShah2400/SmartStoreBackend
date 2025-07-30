@@ -59,7 +59,7 @@ const saveInvoice = async (req, res) => {
             total_invoice
         });
 
-        res.status(200).json({ message: "Invoice saved successfully", invoice: savedInvoice });
+        res.status(201).json({ message: "Invoice saved successfully", invoice: savedInvoice });
 
     } catch (err) {
         console.log("Internal error: ", err);

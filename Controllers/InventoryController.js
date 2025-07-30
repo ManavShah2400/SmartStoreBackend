@@ -15,7 +15,7 @@ const addProduct = async (req, res) => {
             storeId, itemName, sku, category, price, stock, costPrice, status
         });
         const savedItem = await newItem.save();
-        res.status(200).json({ message: "Item added successfully", item: savedItem, success: true });
+        res.status(201).json({ message: "Item added successfully", item: savedItem, success: true });
     } catch (err) {
         res.status(500).json({ message: 'Internal Server Error', success: false, error: err.message })
     }
@@ -61,7 +61,7 @@ const editInventory = async (req, res) => {
 
     try {
         if (!updateData.itemName || !updateData.price) {
-            return res.status(400).json({ message: "Missing required fields" });
+            return res.status(400).json({ message: "Missing required fields" , success: false});
         }
 
         const updatedItem = await InventoryModel.findByIdAndUpdate(id, updateData, {

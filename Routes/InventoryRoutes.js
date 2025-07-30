@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const verifyToken = require("../middlewares/uservalidation");
-const authorizedRoles = require("../middlewares/roleMiddleware");
+const verifyToken = require("../Middlewares/uservalidation");
+const authorizedRoles = require("../Middlewares/roleMiddleware");
 const InventoryController = require('../Controllers/InventoryController');
 
 //To add Inventory
