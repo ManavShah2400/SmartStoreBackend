@@ -4,15 +4,15 @@ const mongoose = require('mongoose');
 const addProduct = async (req, res) => {
     try {
         const ownerId = req.user.ownerId;
-        const { storeId, itemName, sku, category, price, stock, costPrice, status } = req.body;
+        const { storeId, itemName, sku, category, price, stock, costPrice, threshold, status } = req.body;
 
-        if (!ownerId || !storeId || !itemName || !sku || !category || !price || !stock || !costPrice || !status) {
+        if (!ownerId || !storeId || !itemName || !sku || !category || !price || !stock || !costPrice || !threshold || !status) {
             console.log(ownerId, storeId, itemName, sku, category, price, stock, costPrice, status)
             return res.status(400).json({ message: "Important field is missing" });
         }
         const newItem = new InventoryModel({
             ownerId: new mongoose.Types.ObjectId(ownerId),
-            storeId, itemName, sku, category, price, stock, costPrice, status
+            storeId, itemName, sku, category, price, stock, costPrice, threshold, status
         });
         const savedItem = await newItem.save();
         res.status(201).json({ message: "Item added successfully", item: savedItem, success: true });
@@ -61,7 +61,7 @@ const editInventory = async (req, res) => {
 
     try {
         if (!updateData.itemName || !updateData.price) {
-            return res.status(400).json({ message: "Missing required fields" , success: false});
+            return res.status(400).json({ message: "Missing required fields", success: false });
         }
 
         const updatedItem = await InventoryModel.findByIdAndUpdate(id, updateData, {
@@ -105,10 +105,13 @@ const deleteInventory = async (req, res) => {
 
 //To Filter Inventory search
 const filterInventory = async (req, res) => {
+    const { storeId } = req.params;
+    const { category, minStock, maxStock, status, minPrice, maxPrice } = req.query;
     try {
-        const { category, minStock, maxStock, status, minPrice, maxPrice } = req.query;
+        // If no filters, just return all items for the store
         if (!category && !minStock && !maxStock && !status && !minPrice && !maxPrice) {
-            return res.status(400).json({ message: "Incomplete request", success: false });
+            const result = await InventoryModel.find({ storeId });
+            return res.status(200).json({ message: "All inventory", success: true, data: result, length: result.length });
         }
         //Build dynamic filter object
         let filter = {};
@@ -118,17 +121,18 @@ const filterInventory = async (req, res) => {
             if (maxStock) stockFilter.$lte = Number(maxStock);
             if (Object.keys(stockFilter).length > 0) filter.stock = stockFilter;
         }
-
         if (minPrice || maxPrice) {
             let priceFilter = {};
             if (minPrice) priceFilter.$gte = Number(minPrice);
             if (maxPrice) priceFilter.$lte = Number(maxPrice);
             if (Object.keys(priceFilter).length > 0) filter.price = priceFilter;
         }
+        if (category) filter.category = { $regex: category, $options: "i" };
+        if (status) filter.status = { $regex: status, $options: "i" };
 
-        if (category) filter.category = category;
-        if (status) filter.status = status;
-        const result = await InventoryModel.find(filter);
+        const result = await InventoryModel.find({ storeId: storeId, ...filter });
+
+        if (result.length < 1) return res.status(404).json({ message: "Item not found", success: false });
 
         res.status(200).json({ message: "Filtered Inventory", success: true, data: result, length: result.length });
 
@@ -139,16 +143,21 @@ const filterInventory = async (req, res) => {
 
 //To seach Inventory Item
 const searchInventory = async (req, res) => {
+    const { query } = req.query;
+    const { storeId } = req.params;
     try {
-        const { query } = req.query;
         if (!query) {
-            return res.status(400).json({ message: "Search query is required", success: false });
+            const result = await InventoryModel.find({ storeId });
+            return res.status(200).json({ message: "Querry missing! Fetching all inventory", success: true, data: result });
         }
+
+        if (!storeId) return res.status(400).json({ message: "StoreId not valid", success: false });
 
         // Case-insensitive regex search across multiple fields
         const searchRegex = new RegExp(query, 'i');
 
         const result = await InventoryModel.find({
+            storeId: storeId,
             $or: [
                 { itemName: searchRegex },
                 { category: searchRegex },
@@ -156,6 +165,8 @@ const searchInventory = async (req, res) => {
                 { status: searchRegex }
             ]
         });
+
+        if (result.length < 1) return res.status(404).json({ message: "Item not found", success: false });
 
         res.status(200).json({
             message: "Search results fetched successfully",

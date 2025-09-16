@@ -8,7 +8,7 @@ const inventorySchema = new Schema({
         ref: 'users',
         required: true
     },
-    storeId:{
+    storeId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Store',
         required: true
@@ -34,6 +34,10 @@ const inventorySchema = new Schema({
         required: true
     },
     costPrice: {
+        type: Number,
+        required: true
+    },
+    threshold: {
         type: Number,
         required: true
     },

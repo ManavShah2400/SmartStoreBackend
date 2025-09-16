@@ -14,7 +14,7 @@ router.post(
 
 //To filter Inventory
 router.get(
-    '/filter',
+    '/:storeId/filter',
     verifyToken,
     authorizedRoles("Owner", "Manager"),
     InventoryController.filterInventory
@@ -22,7 +22,7 @@ router.get(
 
 //To search by name in Inventory
 router.get(
-    '/search',
+    '/:storeId/search',
     verifyToken,
     authorizedRoles("Owner", "manager"),
     InventoryController.searchInventory
@@ -51,6 +51,5 @@ router.delete(
     authorizedRoles("Owner", "Manager"),
     InventoryController.deleteInventory
 )
-
 
 module.exports = router;

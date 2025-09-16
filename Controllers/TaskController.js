@@ -113,9 +113,72 @@ const deleteTask = async (req, res) => {
 
 }
 
+//To search Task
+const searchTask = async (req, res) => {
+    const { storeId } = req.params;
+    const { query } = req.query;
+    try {
+        if (!query) {
+            const tasks = await TaskModel.find({ storeId })
+                .populate('assignedTo', 'name role');
+            return res.status(200).json({ message: "Query missing! Fetching all tasks", success: true, data: tasks });
+        };
+        if (!storeId) return res.status(400).json({ message: "Storeid not found", success: false });
+        const searchRegex = new RegExp(query, 'i');
+
+        const result = await TaskModel.find({
+            storeId: storeId,
+            $or: [
+                { title: searchRegex },
+                { description: searchRegex },
+                // { assignedTo: searchRegex },
+                { status: searchRegex }
+            ]
+        }).populate('assignedTo', 'name role');
+
+        if (result.length < 1) return res.status(404).json({ message: "Task not found", success: false });
+
+        res.status(200).json({
+            message: "Search results fetched successfully",
+            success: true,
+            data: result
+        });
+
+    } catch (err) {
+        res.status(500).json({ message: "Internal Server Error", success: false, error: err });
+    }
+}
+
+//To filter tasks
+const filtertask = async (req, res) => {
+    const { storeId } = req.params;
+    const { title, description, status, assignedTo } = req.query;
+    try {
+        if (!title && !description && !status && !assignedTo) {
+            const result = await TaskModel.find({ storeId });
+            return res.status(200).json({ message: "All Task fetched", success: true });
+        }
+        let filter = {};
+        if (title) filter.title = { $regex: title, $options: "i" };
+        if (description) filter.description = { $regex: description, $options: "i" };
+        if (status) filter.status = { $regex: status, $options: "i" };
+        // if (assignedTo) filter.assignedTo = { $regex: assignedTo, $options: "i" };
+
+        const result = await TaskModel.find({ storeId: storeId, ...filter }).populate('assignedTo', 'name role');
+
+        if (result.length < 1) return res.status(404).json({ message: "Task not found", success: false });
+
+        res.status(200).json({ message: "Filtered Tasks", success: true, data: result });
+    } catch (err) {
+        res.status(500).json({ message: "Internal Server Error", success: false, error: err });
+    }
+}
+
 module.exports = {
     createTasks,
     getTasks,
     updateTask,
-    deleteTask
+    deleteTask,
+    searchTask,
+    filtertask
 }

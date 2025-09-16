@@ -3,6 +3,9 @@ const multer = require("multer");
 const InvoiceController = require('../Controllers/InvoiceController')
 const fs = require("fs");
 const axios = require("axios");
+const verifyToken = require("../Middlewares/uservalidation");
+const authorizedRoles = require("../Middlewares/roleMiddleware");
+
 const {
     TextractClient,
     AnalyzeDocumentCommand,
@@ -22,5 +25,18 @@ const textractClient = new TextractClient({
 
 // Upload route
 router.post("/upload", upload.single("file"), InvoiceController.uploadInvoice);
+router.post(
+    "/save/:storeId",
+    verifyToken,
+    InvoiceController.saveInvoice
+)
+
+//To get all invoice
+router.get(
+    "/getInvoice/:storeId",
+    verifyToken,
+    authorizedRoles('Owner', 'Manager'),
+    InvoiceController.getInvoice
+)
 
 module.exports = router;
