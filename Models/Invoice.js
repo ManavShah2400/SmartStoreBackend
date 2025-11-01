@@ -13,7 +13,7 @@ const invoiceSchema = new Schema({
     },
     invoice_number: { type: String, required: true },
     category: { type: String, required: true },
-    invoice_date: { type: String, required: true },
+    invoice_date: { type: Date, required: true },
     company_name: { type: String, required: true },
     note: { type: String },
     payment_method: { type: String, required: true },
@@ -25,10 +25,8 @@ const invoiceSchema = new Schema({
         required: true
     },
     invoice_items: [invoiceItemSchema], //Check this one (what it does)
-    created_at: {
-        type: Date,
-        default: Date.now
-    }
+}, {
+    timestamps: true
 });
 
 const InvoiceModel = mongoose.model('Invoice', invoiceSchema);

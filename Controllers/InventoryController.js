@@ -24,21 +24,26 @@ const addProduct = async (req, res) => {
 // To get all inventory details for a particular store
 const getInventory = async (req, res) => {
     const { storeId } = req.params;
-    const ownerId = req.user.ownerId;
-
     try {
-        const inventory = await InventoryModel.find({
-            ownerId: new mongoose.Types.ObjectId(ownerId),
-            storeId: storeId
-        });
-
+        const inventory = await InventoryModel.aggregate([
+            { $match: { storeId: new mongoose.Types.ObjectId(storeId) } },
+            {
+                $addFields: {
+                    isLowStock: {
+                        $and: [
+                            { $ne: ["$threshold", null] },
+                            { $lte: ["$stock", "$threshold"] },
+                        ],
+                    },
+                },
+            },
+        ]);
         if (inventory.length === 0) {
             return res.status(404).json({
                 success: false,
                 message: "No inventory was found for this store."
             });
         }
-
         res.status(200).json({
             success: true,
             message: "Inventory fetched successfully.",
@@ -54,9 +59,49 @@ const getInventory = async (req, res) => {
     }
 };
 
+// To get all low stock Inventory
+const getLowInventory = async (req, res) => {
+    const { storeId } = req.params;
+    try {
+        //For lowStock Inventory
+        const lowInventory = await InventoryModel.aggregate([
+            { $match: { storeId: new mongoose.Types.ObjectId(storeId) } },
+            {
+                $addFields: {
+                    isLowStock: {
+                        $and: [
+                            { $ne: ["$threshold", null] },
+                            { $lte: ["$stock", "$threshold"] },
+                        ],
+                    },
+                },
+            },
+            { $match: { isLowStock: true } }
+        ]);
+        if (lowInventory.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No inventory was found for this store."
+            });
+        }
+        res.status(200).json({
+            success: true,
+            message: "Inventory fetched successfully.",
+            data: lowInventory
+        });
+    } catch (err) {
+        console.error("Error fetching inventory:", err);
+        res.status(500).json({
+            success: false,
+            message: "Internal Server Error",
+            error: err.message
+        });
+    }
+};
+
 //To edit Inventory
 const editInventory = async (req, res) => {
-    const { id } = req.params;
+    const { storeId, id } = req.params;
     const updateData = req.body;
 
     try {
@@ -64,7 +109,7 @@ const editInventory = async (req, res) => {
             return res.status(400).json({ message: "Missing required fields", success: false });
         }
 
-        const updatedItem = await InventoryModel.findByIdAndUpdate(id, updateData, {
+        const updatedItem = await InventoryModel.findByIdAndUpdate(storeId, id, updateData, {
             new: true, // Return the updated document
             runValidators: true // Validate before updating
         });
@@ -78,6 +123,66 @@ const editInventory = async (req, res) => {
     } catch (err) {
         console.error("Edit inventory error:", err);
         res.status(500).json({ message: "Internal Server Error", success: false, error: err });
+    }
+};
+
+//To update Inventory in bulk
+const bulkUpdateInventory = async (req, res) => {
+    const { storeId } = req.params;
+    const { items } = req.body;
+
+    if (!storeId) {
+        return res.status(400).json({ message: "Missing storeId", success: false });
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ message: "No items to update", success: false });
+    }
+
+    try {
+        const operations = [];
+
+        for (const raw of items) {
+            const itemName = raw.itemName || raw.ItemName || raw.name;
+            const suggested = raw.price || raw.SuggestedPrice || raw.suggestedPrice;
+            const stock = raw.quantity ?? raw.Quantity ?? 0;
+
+            if (!itemName || (suggested === undefined || suggested === null || suggested === "")) {
+                // skip invalid ones or collect them separately
+                continue;
+            }
+
+            const price = typeof suggested === "string"
+                ? parseFloat(suggested.replace(/\$/g, "").trim())
+                : Number(suggested);
+
+            if (Number.isNaN(price)) continue;
+
+            operations.push({
+                updateOne: {
+                    filter: { storeId, itemName },
+                    update: {
+                        $set: { storeId, itemName, price, stock, lastUpdated: new Date() }
+                    },
+                    upsert: true
+                }
+            });
+        }
+
+        if (operations.length === 0) {
+            return res.status(400).json({ message: "No valid items to process", success: false });
+        }
+
+        const bulkResult = await InventoryModel.bulkWrite(operations, { ordered: false });
+        // ordered:false lets independent operations continue if one fails
+
+        res.status(200).json({
+            success: true,
+            message: "Bulk write completed",
+            result: bulkResult
+        });
+    } catch (err) {
+        console.error("BulkWrite error:", err);
+        res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });
     }
 };
 
@@ -106,10 +211,10 @@ const deleteInventory = async (req, res) => {
 //To Filter Inventory search
 const filterInventory = async (req, res) => {
     const { storeId } = req.params;
-    const { category, minStock, maxStock, status, minPrice, maxPrice } = req.query;
+    const { sku, category, minStock, maxStock, status, minPrice, maxPrice } = req.query;
     try {
         // If no filters, just return all items for the store
-        if (!category && !minStock && !maxStock && !status && !minPrice && !maxPrice) {
+        if (!category && !minStock && !maxStock && !status && !minPrice && !maxPrice && !sku) {
             const result = await InventoryModel.find({ storeId });
             return res.status(200).json({ message: "All inventory", success: true, data: result, length: result.length });
         }
@@ -128,6 +233,7 @@ const filterInventory = async (req, res) => {
             if (Object.keys(priceFilter).length > 0) filter.price = priceFilter;
         }
         if (category) filter.category = { $regex: category, $options: "i" };
+        if (sku) filter.sku = { $regex: sku, $options: "i" };
         if (status) filter.status = { $regex: status, $options: "i" };
 
         const result = await InventoryModel.find({ storeId: storeId, ...filter });
@@ -182,8 +288,10 @@ const searchInventory = async (req, res) => {
 module.exports = {
     addProduct,
     getInventory,
+    getLowInventory,
     editInventory,
     deleteInventory,
     filterInventory,
-    searchInventory
+    searchInventory,
+    bulkUpdateInventory
 }

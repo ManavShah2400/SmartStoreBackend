@@ -36,6 +36,14 @@ router.get(
     InventoryController.getInventory
 );
 
+//To get all Low Inventory
+router.get(
+    '/store/low-stock/:storeId',
+    verifyToken,
+    authorizedRoles('Owner', 'Manager'),
+    InventoryController.getLowInventory
+);
+
 //To edit Inventory
 router.put(
     '/item/:id',
@@ -50,6 +58,13 @@ router.delete(
     verifyToken,
     authorizedRoles("Owner", "Manager"),
     InventoryController.deleteInventory
+);
+
+router.post(
+    '/store/:storeId/bulk-items',
+    // verifyToken,
+    // authorizedRoles('Owner', 'Manager'),
+    InventoryController.bulkUpdateInventory
 )
 
 module.exports = router;

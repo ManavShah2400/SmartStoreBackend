@@ -24,7 +24,8 @@ const TaskSchema = new Schema({
         ref: 'users',
     },
     dueDate: {
-        type: Date
+        type: String,
+        required: true
     },
     status: {
         type: String,

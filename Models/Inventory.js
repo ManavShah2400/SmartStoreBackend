@@ -31,7 +31,7 @@ const inventorySchema = new Schema({
     },
     stock: {
         type: Number,
-        required: true
+        default: 0
     },
     costPrice: {
         type: Number,
@@ -39,7 +39,7 @@ const inventorySchema = new Schema({
     },
     threshold: {
         type: Number,
-        required: true
+        default: null
     },
     status: {
         type: String,
@@ -49,6 +49,8 @@ const inventorySchema = new Schema({
 }, {
     timestamps: true
 })
+
+inventorySchema.index({ storeId: 1, itemName: 1 }, { unique: true });
 
 const InventoryModel = mongoose.model('Inventory', inventorySchema);
 module.exports = InventoryModel;

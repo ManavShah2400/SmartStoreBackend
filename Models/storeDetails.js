@@ -1,4 +1,4 @@
-const { required } = require('joi');
+const { required, boolean } = require('joi');
 const mongoose = require('mongoose');
 const Schema = mongoose.Schema;
 
@@ -21,6 +21,10 @@ const storeDetailsSchema = new Schema({
     businessName: {
         type: String,
         required: true
+    },
+    masterList: {
+        type: Boolean,
+        default: false
     },
     streetAddress: String,
     city: String,

@@ -25,10 +25,6 @@ const scheduleSchema = new Schema({
         type: String,
         required: true,
     },
-    location: {
-        type: String,
-        required: true
-    },
     note: {
         type: String
     }

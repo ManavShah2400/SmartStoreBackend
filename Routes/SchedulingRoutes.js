@@ -18,4 +18,18 @@ router.get(
     SchduleController.getAllSchedule
 
 )
+
+//To update schedule
+router.put(
+    '/scheduleId/:id',
+    verifyToken,
+    SchduleController.editSchedule
+)
+
+//Tp delete schedule
+router.delete(
+    '/delete/scheduleId/:id',
+    verifyToken,
+    SchduleController.deleteSchedule
+)
 module.exports = router;

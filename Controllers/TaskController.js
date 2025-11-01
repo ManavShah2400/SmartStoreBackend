@@ -68,10 +68,15 @@ const getTasks = async (req, res) => {
 //To update Task
 const updateTask = async (req, res) => {
     const { id } = req.params;
-    const allowedFields = ['title', 'description', 'note', 'status']
+    const allowedFields = ['title', 'description', 'note', 'status', 'dueDate']
     const updateData = pickFields(req.body, allowedFields);
 
     try {
+        if (updateData.dueDate) {
+            // Keep only YYYY-MM-DD part
+            updateData.dueDate = updateData.dueDate.split("T")[0];
+        }
+
         if (Object.keys(updateData).length === 0) {
             return res.status(400).json({ message: "No valid fields to update", success: false });
         }

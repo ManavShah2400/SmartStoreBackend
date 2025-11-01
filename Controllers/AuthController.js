@@ -50,7 +50,7 @@ const login = async (req, res) => {
             return res.status(400).json({ message: "All fields are required", success: false });
         }
 
-        const existingUser = await UserModel.findOne({ email });
+        const existingUser = await UserModel.findOne({ email }).select('+password');
         if (!existingUser) {
             return res.status(404).json({ message: errorMsg, success: false });
         }
@@ -91,6 +91,17 @@ const login = async (req, res) => {
         });
     }
 };
+
+const getUserDetails = async (req, res) => {
+    const { id } = req.params;
+    try {
+        const UserDetails = await UserModel.findById(id);
+        res.status(200).json({ message: "User fetched successfully", success: true, data: UserDetails });
+    } catch (err) {
+        console.log(err.message);
+        res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });
+    }
+}
 
 //Forgot password
 const forgotPassword = async (req, res) => {
@@ -170,5 +181,6 @@ module.exports = {
     signup,
     login,
     forgotPassword,
-    resetPassword
+    resetPassword,
+    getUserDetails
 }
