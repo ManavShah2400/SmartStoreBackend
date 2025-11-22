@@ -19,7 +19,7 @@ const masterList = async (req, res) => {
     const fileBuffer = req.file ? req.file.buffer : null;
 
     if (!fileBuffer) {
-        return res.status(400).json({ message: "No CSV file uploaded or content buffer missing." });
+        return res.status(400).json({ message: "No CSV file uploaded or content buffer missing.", success: false });
     }
 
     const csvContent = fileBuffer.toString('utf8');
@@ -71,7 +71,10 @@ const masterList = async (req, res) => {
         });
         const validItems = cleanItems.filter(i => i.plu_code && i.pos_item_name);
         if (validItems.length === 0) {
-            return res.status(400).json({ message: "File processed successfully, but no valid items were extracted." });
+            return res.status(400).json({
+                message: "File processed successfully, but no valid items were extracted.",
+                success: false
+            });
         }
 
         // --- 2. CONNECT TO MONGODB AND SAVE ---
@@ -82,7 +85,10 @@ const masterList = async (req, res) => {
         const bulkOps = validItems.map(item => ({
             updateOne: {
                 filter: { storeId, plu_code: item.plu_code },
-                update: { $set: { ...item, storeId } },
+                update: {
+                    $set: { ...item, storeId },
+                    $setOnInsert: { defaultMarkup: 25, threshold: 0 }
+                },
                 upsert: true
             }
         }));
@@ -94,11 +100,12 @@ const masterList = async (req, res) => {
             message: `Inventory synchronized successfully for store ${storeId}.`,
             totalItemsProcessed: cleanItems.length,
             updates: result.modifiedCount + result.upsertedCount,
+            success: true
         });
 
     } catch (error) {
         console.error(`Error during inventory sync for store ${storeId}:`, error.message);
-        res.status(500).json({ message: "Inventory synchronization failed.", details: error.message });
+        res.status(500).json({ message: "Inventory synchronization failed.", details: error.message, success: false });
     } finally {
         if (client) {
             await client.close();
@@ -170,7 +177,7 @@ const uploadInvoice = async (req, res) => {
     }
 }
 
-//Code to apply fuxxy match
+//Code to apply match logic
 const matchItems = async (req, res) => {
     try {
         const { invoiceItems, storeId } = req.body;
@@ -178,69 +185,120 @@ const matchItems = async (req, res) => {
         if (!invoiceItems?.length || !storeId) {
             return res.status(400).json({ message: "Missing invoice items or store ID" });
         }
-        // console.log("storeId from request:", storeId, typeof storeId);
 
-        // let storeObjectId = storeId;
-        // if (mongoose.isValidObjectId(storeId)) {
-        //     storeObjectId = new mongoose.Types.ObjectId(storeId);
-        // }
-
-        const masterList = await MasterInventoryModel.find({ storeId: storeId });
-        // console.log("masterList count:", masterList.length);
-
+        const masterList = await MasterInventoryModel.find({ storeId });
         if (!masterList.length) {
             return res.status(404).json({ message: "No master list found for this store" });
         }
 
-        // Preprocess master list once
-        const masterNames = masterList
-            .map((m) => m.pos_item_name)
-            .filter(Boolean)
-            .map((name) => name.trim().toLowerCase());
+        // Helper normalization
+        const normalize = (val) => val?.toString().trim().toLowerCase() || "";
+        const parsePrice = (val) =>
+            val ? parseFloat(val.toString().replace(/[^0-9.]/g, "")) || 0 : 0;
 
-        // Compare each invoice item
+        // ✅ Normalize all size formats to milliliters
+        const toMilliliters = (sizeStr) => {
+            if (!sizeStr) return null;
+            const str = sizeStr.toLowerCase().replace(/\s+/g, "");
+            const num = parseFloat(str);
+            if (isNaN(num)) return null;
+
+            if (str.includes("ml")) return num;
+            if (str.includes("l") || str.includes("lt")) return num * 1000;
+            if (str.includes("oz")) return num * 29.5735;
+            return num; // fallback (no unit)
+        };
+
         const results = invoiceItems.map((invoiceItem) => {
-            const invoiceName = invoiceItem["Item Name"]?.trim().toLowerCase() || "";
+            const invoiceName = normalize(invoiceItem["Item Name"]);
+            const invoiceSize = toMilliliters(invoiceItem["Size"]);
+            const invoicePLU = normalize(invoiceItem["PLU Code"] || invoiceItem["plu_code"]);
 
-            // Exact match
-            const exactMatch = masterList.find(
-                (m) => m.pos_item_name.trim().toLowerCase() === invoiceName
-            );
+            let matchedItem = null;
+            let matchType = "None";
+            let confidence = 0;
+            let fuzzyOptions = [];
 
-            if (exactMatch) {
-                return {
-                    ...invoiceItem,
-                    matchedItem: exactMatch,
-                    matchType: "Exact",
-                    confidence: 1.0,
-                };
+            // 1️⃣ Exact PLU match
+            if (invoicePLU) {
+                matchedItem = masterList.find(
+                    (m) => normalize(m.plu_code) === invoicePLU
+                );
+                if (matchedItem) {
+                    matchType = "PLU";
+                    confidence = 1.0;
+                }
             }
 
-            // Fuzzy match
-            const { bestMatch, bestMatchIndex } = stringSimilarity.findBestMatch(
-                invoiceName,
-                masterNames
-            );
+            // 2️⃣ Exact name + size match
+            if (!matchedItem) {
+                matchedItem = masterList.find((m) => {
+                    const nameMatch = normalize(m.pos_item_name) === invoiceName;
+                    const masterSize = toMilliliters(m.package_size || m.size);
 
-            if (bestMatch.rating > 0.7) {
-                return {
-                    ...invoiceItem,
-                    matchedItem: masterList[bestMatchIndex],
-                    matchType: "Fuzzy",
-                    confidence: bestMatch.rating,
-                };
+                    if (!masterSize || !invoiceSize) return nameMatch;
+                    return nameMatch && Math.abs(masterSize - invoiceSize) <= 50;
+                });
+
+                if (matchedItem) {
+                    matchType = "Name+Size";
+                    confidence = 0.95;
+                }
             }
 
-            // No match
+            // 3️⃣ Fuzzy name + size 
+            if (!matchedItem) {
+                const masterNames = masterList.map((m) => normalize(m.pos_item_name));
+                const { ratings, bestMatch, bestMatchIndex } =
+                    stringSimilarity.findBestMatch(invoiceName, masterNames);
+
+                // Build top fuzzy matches
+                const topMatches = ratings
+                    .map((r, i) => ({
+                        ...r,
+                        item: masterList[i],
+                    }))
+                    .filter((r) => r.rating >= 0.6)
+                    .sort((a, b) => b.rating - a.rating)
+                    .slice(0, 5);
+
+                fuzzyOptions = topMatches.map((m) => ({
+                    itemId: m.item._id,
+                    plu_code: m.item.plu_code,
+                    unit_price: m.item.unit_price,
+                    name: m.item.pos_item_name,
+                    size: m.item.package_size || m.item.size,
+                    rating: parseFloat(m.rating.toFixed(2)),
+                }));
+
+                // Select best candidate
+                if (bestMatch.rating > 0.7) {
+                    const candidate = masterList[bestMatchIndex];
+                    const masterSize = toMilliliters(candidate.package_size || candidate.size);
+
+                    let adjustedConfidence = bestMatch.rating;
+                    if (invoiceSize && masterSize) {
+                        const diff = Math.abs(masterSize - invoiceSize);
+                        if (diff > 200) adjustedConfidence -= 0.15;
+                    }
+
+                    matchedItem = candidate;
+                    matchType = "Fuzzy";
+                    confidence = Math.max(adjustedConfidence, 0.6);
+                }
+            }
+
             return {
                 ...invoiceItem,
-                matchedItem: null,
-                matchType: "None",
-                confidence: 0,
+                matchedItem,
+                matchType,
+                confidence: parseFloat(confidence.toFixed(2)),
+                fuzzyOptions,
             };
         });
 
         res.status(200).json({
+            success: true,
             message: "Successfully matched items",
             data: results,
         });
@@ -339,7 +397,8 @@ const getInvoice = async (req, res) => {
         const totalResult = await InvoiceModel.aggregate([
             {
                 $match: {
-                    storeId: new mongoose.Types.ObjectId(storeId), invoice_date: {
+                    storeId: new mongoose.Types.ObjectId(storeId),
+                    invoice_date: {
                         $gte: startDate,
                         $lt: endDate,
                     }

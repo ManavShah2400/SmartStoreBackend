@@ -48,7 +48,6 @@ def parse_expense_response(expense_response):
     doc = invoices[0]
     line_items = []
 
-    # Expanded label and type mapping to capture both unit and case prices distinctly
     ITEM_FIELD_MAPPING = {
         'ITEM': 'Item Name',
         'DESCRIPTION': 'Item Name',
@@ -61,6 +60,9 @@ def parse_expense_response(expense_response):
         'CASE PRICE': 'Case Price',
         'CASE_PRICE': 'Case Price',
         'PRICE/CASE': 'Case Price',
+        'SIZE/PACK': 'Size',
+        'SIZE': 'Size',
+        'PACK': 'Size',
         'PRODUCT_CODE': 'Vendor Item Id',
         'ITEM_ID': 'Vendor Item Id',
         'ITEM ID': 'Vendor Item Id',
@@ -70,16 +72,25 @@ def parse_expense_response(expense_response):
     }
 
     def normalize_label(label_text):
-        """Normalize label text by stripping, uppercasing, and cleaning newlines."""
         return label_text.replace("\n", " ").strip().upper()
 
     def extract_field_type(field):
-        """Return a reliable field type, falling back to label text if Textract uses OTHER."""
+        """Return type text or label fallback if Textract uses OTHER."""
         field_type = field.get("Type", {}).get("Text", "").strip().upper()
         label = normalize_label(field.get("LabelDetection", {}).get("Text", ""))
         if field_type == "OTHER" and label:
             field_type = label
         return field_type
+
+    def normalize_size(size_str):
+        """Extract all size/pack patterns and normalize them."""
+        if not size_str:
+            return ""
+        size_str = size_str.replace("\n", " ").strip()
+        parts = re.findall(r'(\d+(?:\.\d+)?\s?(ml|l|lt|oz|pk|pack|can|btl|bottle))', size_str, re.IGNORECASE)
+        if parts:
+            return " / ".join(p[0].strip() for p in parts)
+        return size_str
 
     for item_group in doc.get('LineItemGroups', []):
         for line_item in item_group.get('LineItems', []):
@@ -88,35 +99,30 @@ def parse_expense_response(expense_response):
                 "Item Name": "",
                 "Unit Price": "",
                 "Case Price": "",
+                "Size": "",
                 "Quantity": "",
-                "Markup": ""
             }
+
             temp_item_name = ""
 
             for field in line_item.get('LineItemExpenseFields', []):
-                field_type = field.get('Type', {}).get('Text', '').strip().upper()
-                field_label = field.get('LabelDetection', {}).get('Text', '')
+                field_type = extract_field_type(field)
                 field_text = field.get('ValueDetection', {}).get('Text', '').strip()
-
                 if not field_text:
                     continue
 
-                # output_key = ITEM_FIELD_MAPPING.get(field_type)
-                label_clean = field_label.replace('\n', ' ').strip().upper()
-                
-                if "CASE" in label_clean and "PRICE" in label_clean:
-                    output_key = "Case Price"
-                elif "UNIT" in label_clean and "PRICE" in label_clean:
-                    output_key = "Unit Price"
-                elif "DESCRIPTION" in field_type or "ITEM" in field_type:
-                    output_key = "Item Name"
-                elif "CODE" in field_type or "SKU" in field_type:
-                    output_key = "Vendor Item Id"
-                else:
-                    output_key = None
+                output_key = ITEM_FIELD_MAPPING.get(field_type)
+                if not output_key:
+                    # fallback to label if type not mapped
+                    label_text = normalize_label(field.get('LabelDetection', {}).get('Text', ''))
+                    output_key = ITEM_FIELD_MAPPING.get(label_text)
+                if not output_key:
+                    continue
 
                 if output_key == 'Item Name':
                     temp_item_name += " " + field_text
+                elif output_key == 'Size' and not extracted_item["Size"]:
+                    extracted_item["Size"] = normalize_size(field_text)
                 elif output_key == 'Unit Price' and not extracted_item["Unit Price"]:
                     extracted_item["Unit Price"] = field_text
                 elif output_key == 'Case Price' and not extracted_item["Case Price"]:
@@ -126,11 +132,10 @@ def parse_expense_response(expense_response):
 
             extracted_item["Item Name"] = temp_item_name.strip()
 
-            # Add item if it contains meaningful info
-            if extracted_item["Item Name"] or extracted_item["Unit Price"] or extracted_item["Case Price"]:
-                line_items.append(extracted_item)
-            for extracted_item in line_items:
+            if any(extracted_item.values()):
                 extracted_item["_id"] = str(ObjectId())
+                line_items.append(extracted_item)
+
     return {"invoice_items": line_items}
 
 

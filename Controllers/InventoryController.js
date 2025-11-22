@@ -1,5 +1,7 @@
 const InventoryModel = require('../Models/Inventory');
 const mongoose = require('mongoose');
+const MasterInventoryModel = require('../Models/masterList');
+const crypto = require('crypto');
 
 const addProduct = async (req, res) => {
     try {
@@ -25,6 +27,18 @@ const addProduct = async (req, res) => {
 const getInventory = async (req, res) => {
     const { storeId } = req.params;
     try {
+        const limit = parseInt(req.query.limit) || 15;
+        const page = parseInt(req.query.page) || 1;
+        const skip = (page - 1) * limit;
+        if (!new mongoose.Types.ObjectId(storeId)) return res.status(400).json({ message: "Invalid Store Id", success: false });
+
+        //Count the nummber of items
+        const totalItems = await InventoryModel.countDocuments({
+            storeId: new mongoose.Types.ObjectId(storeId)
+        });
+        if (totalItems === 0) {
+            return res.status(404).json({ success: false, message: "No inventory was found for this store." });
+        }
         const inventory = await InventoryModel.aggregate([
             { $match: { storeId: new mongoose.Types.ObjectId(storeId) } },
             {
@@ -37,17 +51,19 @@ const getInventory = async (req, res) => {
                     },
                 },
             },
+            { $skip: skip },
+            { $limit: limit }
         ]);
-        if (inventory.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "No inventory was found for this store."
-            });
-        }
         res.status(200).json({
             success: true,
             message: "Inventory fetched successfully.",
-            data: inventory
+            data: inventory,
+            pagination: {
+                currentPage: page,
+                totalPages: Math.ceil(totalItems / limit),
+                totalItems,
+                limit
+            }
         });
     } catch (err) {
         console.error("Error fetching inventory:", err);
@@ -108,8 +124,11 @@ const editInventory = async (req, res) => {
         if (!updateData.itemName || !updateData.price) {
             return res.status(400).json({ message: "Missing required fields", success: false });
         }
-
-        const updatedItem = await InventoryModel.findByIdAndUpdate(storeId, id, updateData, {
+        if (!storeId) return res.status(400).json({ message: 'Invalid Store Id', success: false });
+        console.log('storeid', storeId);
+        console.log('id', id);
+        console.log('updatedata', updateData);
+        const updatedItem = await InventoryModel.findByIdAndUpdate({ _id: id, storeId }, updateData, {
             new: true, // Return the updated document
             runValidators: true // Validate before updating
         });
@@ -125,64 +144,287 @@ const editInventory = async (req, res) => {
         res.status(500).json({ message: "Internal Server Error", success: false, error: err });
     }
 };
+/**
+ * Helper: safe PLU generator
+ */
+const generatePlu = () => {
+    if (typeof crypto.randomUUID === 'function') return `AUTO-${crypto.randomUUID()}`;
+    // fallback
+    return `AUTO-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+};
 
+/**
+ * Helper: escape regex special characters (when we must create case-insensitive regex)
+ */
+const escapeRegExp = (str = '') => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Helper: clean numeric-like values into numbers.
+ */
+const cleanNumber = (val, defaultValue = 0) => {
+    if (val === null || val === undefined) return defaultValue;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : defaultValue;
+    const cleaned = String(val).replace(/[^0-9.\-]+/g, ''); // remove $, commas, text
+    const num = parseFloat(cleaned);
+    return Number.isNaN(num) ? defaultValue : num;
+};
+
+/**
+ * Build a normalized key for masterCache consistency.
+ * Use trimmed lowercase name, normalized plu (string), and normalized size.
+ */
+const buildKey = (name = '', plu = '', size = '') =>
+    `${String(name).trim().toLowerCase()}|${String(plu || '').trim().toLowerCase()}|${String(size || '').trim().toLowerCase()}`;
+
+/**
+ * Normalize raw invoice item into a consistent shape (single pass).
+ */
+const normalizeRawItem = (raw) => {
+    const itemName =
+        (raw.posItemName || raw['Item Name'] || raw.itemName || raw.ItemName || raw.name || '')
+            .toString()
+            .trim();
+
+    const suggested = raw.SuggestedPrice ?? raw['SuggestedPrice'] ?? raw.price ?? raw.suggestedPrice ?? 0;
+    const sellingPrice = cleanNumber(suggested, 0);
+
+    // costPrice prefer explicit Unit Price, fallback to suggested/sellingPrice
+    const costRaw = raw.unit_price ?? raw['Unit Price'] ?? raw.unitPrice ?? raw.CostPrice ?? suggested;
+    const costPrice = cleanNumber(costRaw, sellingPrice);
+
+    const stock = cleanNumber(raw.quantity ?? raw['Quantity'] ?? raw.Quantity ?? raw.qty ?? 0, 0);
+
+    const plu_code = raw.vendorItemId || raw['Vendor Item Id'] || raw.plu_code || raw.PLU || null;
+    const size = raw.size || raw['Size'] || raw.package_size || null;
+
+    const markup = (() => {
+        // Accept numeric or string like "25" or "25%"
+        const mRaw = raw['Markup'] ?? raw.markup ?? raw.defaultMarkup ?? null;
+        if (mRaw === null || mRaw === undefined || mRaw === '') return null;
+        const m = cleanNumber(mRaw, null);
+        return m === null ? null : m;
+    })();
+
+    const threshold = cleanNumber(raw.threshold ?? raw.reorderThreshold ?? raw.thresholdQty ?? 5, 5);
+
+    return {
+        original: raw,
+        itemName,
+        sellingPrice,
+        costPrice,
+        stock,
+        plu_code,
+        size,
+        markup,
+        threshold,
+    };
+};
 //To update Inventory in bulk
 const bulkUpdateInventory = async (req, res) => {
     const { storeId } = req.params;
     const { items } = req.body;
 
     if (!storeId) {
-        return res.status(400).json({ message: "Missing storeId", success: false });
+        return res.status(400).json({ message: 'Missing storeId', success: false });
     }
     if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ message: "No items to update", success: false });
+        return res.status(400).json({ message: 'No items to update', success: false });
     }
 
     try {
-        const operations = [];
+        // 1) Normalize all incoming items once
+        const parsedItems = items.map(normalizeRawItem).filter(it => it.itemName && it.costPrice !== undefined && it.costPrice !== null);
 
-        for (const raw of items) {
-            const itemName = raw.itemName || raw.ItemName || raw.name;
-            const suggested = raw.price || raw.SuggestedPrice || raw.suggestedPrice;
-            const stock = raw.quantity ?? raw.Quantity ?? 0;
+        if (parsedItems.length === 0) {
+            return res.status(400).json({ message: 'No valid items after parsing', success: false });
+        }
 
-            if (!itemName || (suggested === undefined || suggested === null || suggested === "")) {
-                // skip invalid ones or collect them separately
-                continue;
+        // 2) Prefetch master items for this store and build a cache
+        const masterItems = await MasterInventoryModel.find({ storeId }).lean();
+        const masterCache = new Map(); // key -> masterItem
+        const masterByPlu = new Map(); // plu -> masterItem (fast lookup by PLU)
+        for (const m of masterItems) {
+            const key = buildKey(m.pos_item_name || m.itemName || '', m.plu_code || '', m.package_size || '');
+            masterCache.set(key, m);
+            if (m.plu_code) masterByPlu.set(String(m.plu_code).trim().toLowerCase(), m);
+        }
+
+        // 3) Determine which parsed items are unmatched (need master creation)
+        const newMasterItems = [];
+        const unmatchedNames = [];
+        // We'll also need to keep a list of matched clones (to reference _id and current defaultMarkup)
+        // but we'll not modify the master's objects directly until after potential bulk updates.
+        for (const it of parsedItems) {
+            // matching priority: PLU (+size) -> name+size -> name
+            let matched = null;
+            const pluKey = it.plu_code ? String(it.plu_code).trim().toLowerCase() : null;
+
+            if (pluKey && masterByPlu.has(pluKey)) {
+                matched = masterByPlu.get(pluKey);
+            } else {
+                // try size-specific key then name-only key
+                const keyByNameSize = buildKey(it.itemName, it.plu_code || '', it.size || '');
+                matched = masterCache.get(keyByNameSize) || masterCache.get(buildKey(it.itemName, '', it.size || '')) || masterCache.get(buildKey(it.itemName, '', ''));
             }
 
-            const price = typeof suggested === "string"
-                ? parseFloat(suggested.replace(/\$/g, "").trim())
-                : Number(suggested);
+            if (!matched) {
+                // prepare new master record; note: don't save yet
+                const defaultMarkup = (it.markup !== null && it.markup !== undefined) ? it.markup : 25;
+                const assignedPlu = it.plu_code || generatePlu();
+                const unit_price = Number(it.costPrice) * (1 + Number(defaultMarkup) / 100);
 
-            if (Number.isNaN(price)) continue;
+                const newMaster = {
+                    storeId,
+                    plu_code: assignedPlu,
+                    pos_item_name: it.itemName,
+                    defaultMarkup: Number(defaultMarkup),
+                    category: 'Uncategorized',
+                    package_size: it.size || null,
+                    unit_price,
+                    last_synced: Date.now(),
+                    isAutoGenerated: true,
+                };
 
-            operations.push({
-                updateOne: {
-                    filter: { storeId, itemName },
-                    update: {
-                        $set: { storeId, itemName, price, stock, lastUpdated: new Date() }
+                newMasterItems.push(newMaster);
+                unmatchedNames.push(it.itemName);
+            }
+        }
+
+        // 4) Insert new masters in batch (if any)
+        let insertedMasters = [];
+        if (newMasterItems.length > 0) {
+            // Use ordered:false to continue on duplicate key errors
+            insertedMasters = await MasterInventoryModel.insertMany(newMasterItems, { ordered: false });
+            // add to cache / masterByPlu
+            for (const m of insertedMasters) {
+                const key = buildKey(m.pos_item_name || m.itemName || '', m.plu_code || '', m.package_size || '');
+                masterCache.set(key, m);
+                if (m.plu_code) masterByPlu.set(String(m.plu_code).trim().toLowerCase(), m);
+            }
+        }
+
+        // 5) Prepare bulk operations:
+        //    - bulk updates for existing master items where defaultMarkup changed or unit_price should be updated
+        //    - inventory upserts (bulkWrite)
+        const masterBulkOps = [];
+        const inventoryOps = [];
+
+        // Helper: find matched master item again (now cache includes new inserts)
+        const findMasterFor = (it) => {
+            const pluKey = it.plu_code ? String(it.plu_code).trim().toLowerCase() : null;
+            if (pluKey && masterByPlu.has(pluKey)) return masterByPlu.get(pluKey);
+
+            // attempt key-based lookup
+            const tryKeys = [
+                buildKey(it.itemName, it.plu_code || '', it.size || ''),
+                buildKey(it.itemName, '', it.size || ''),
+                buildKey(it.itemName, '', ''),
+            ];
+            for (const k of tryKeys) {
+                if (masterCache.has(k)) return masterCache.get(k);
+            }
+            return null;
+        };
+
+        for (const it of parsedItems) {
+            const matched = findMasterFor(it);
+
+            // determine final markup: user-provided -> matched.defaultMarkup -> 25
+            const finalMarkup = (it.markup !== null && it.markup !== undefined) ? it.markup : (matched?.defaultMarkup ?? 25);
+
+            // if matched exist and user provided markup and it differs, queue master update
+            if (matched && (it.markup !== null && it.markup !== undefined) && Number(matched.defaultMarkup) !== Number(it.markup)) {
+                masterBulkOps.push({
+                    updateOne: {
+                        filter: { _id: matched._id },
+                        update: {
+                            $set: {
+                                defaultMarkup: Number(it.markup),
+                                // update unit_price based on costPrice and new markup
+                                unit_price: Number(it.costPrice) * (1 + Number(it.markup) / 100),
+                                last_synced: Date.now(),
+                            },
+                        },
                     },
-                    upsert: true
-                }
+                });
+                // update our cache copy so subsequent items in same batch see the changed values
+                matched.defaultMarkup = Number(it.markup);
+                matched.unit_price = Number(it.costPrice) * (1 + Number(it.markup) / 100);
+            }
+
+            // compute SKU preference: matched.plu_code or parsed plu or generate unique "MANUAL-<timestamp+rand>"
+            const sku = matched?.plu_code || it.plu_code || `MANUAL-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+
+            const status = it.stock === 0
+                ? 'Out of Stock'
+                : it.stock < (matched?.threshold ?? it.threshold ?? 5)
+                    ? 'Low Stock'
+                    : 'In Stock';
+
+            const updateDoc = {
+                storeId,
+                itemName: it.itemName,
+                sku,
+                category: matched?.category || 'Uncategorized',
+                costPrice: Number(it.costPrice),
+                markup: Number(finalMarkup),
+                price: Number(it.sellingPrice), // trust frontend selling price for display
+                stock: Number(it.stock),
+                threshold: Number(it.threshold),
+                status,
+                lastUpdated: new Date(),
+                ...(matched?._id ? { masterItemId: matched._id } : {}),
+            };
+
+            // Upsert filter: prefer SKU when available (exact match); fallback to itemName case-insensitive
+            const filter = sku
+                ? { storeId, sku }
+                : { storeId, itemName: { $regex: `^${escapeRegExp(it.itemName)}$`, $options: 'i' } };
+
+            inventoryOps.push({
+                updateOne: {
+                    filter,
+                    update: { $set: updateDoc },
+                    upsert: true,
+                },
             });
         }
 
-        if (operations.length === 0) {
-            return res.status(400).json({ message: "No valid items to process", success: false });
+        // 6) Execute master bulk updates (if any)
+        let masterBulkResult = null;
+        if (masterBulkOps.length > 0) {
+            // ordered:false so one failure won't stop others
+            masterBulkResult = await MasterInventoryModel.bulkWrite(masterBulkOps, { ordered: false });
         }
 
-        const bulkResult = await InventoryModel.bulkWrite(operations, { ordered: false });
-        // ordered:false lets independent operations continue if one fails
+        // 7) Execute inventory bulkWrite
+        if (inventoryOps.length === 0) {
+            return res.status(400).json({ message: 'No valid items to process', success: false });
+        }
 
-        res.status(200).json({
+        const bulkResult = await InventoryModel.bulkWrite(inventoryOps, { ordered: false });
+
+        // 8) Build a friendly result summary using multiple possible BulkWrite result keys
+        const updatedInventory = bulkResult.modifiedCount ?? bulkResult.nModified ?? 0;
+        const insertedInventory = bulkResult.upsertedCount ?? bulkResult.nUpserted ?? 0;
+
+        const addedToMaster = insertedMasters.length ?? (insertedMasters.length ? insertedMasters.length : 0);
+        const masterUpdates = masterBulkResult ? (masterBulkResult.modifiedCount ?? masterBulkResult.nModified ?? 0) : 0;
+
+        return res.status(200).json({
             success: true,
-            message: "Bulk write completed",
-            result: bulkResult
+            message: 'Bulk inventory update completed',
+            addedToMaster,
+            masterUpdates,
+            updatedInventory,
+            insertedInventory,
+            unmatchedCount: unmatchedNames.length,
+            unmatchedItems: unmatchedNames,
         });
     } catch (err) {
-        console.error("BulkWrite error:", err);
-        res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });
+        console.error('BulkWrite error:', err);
+        // Avoid sending raw stack traces in production; here send message for debugging
+        return res.status(500).json({ message: 'Internal Server Error', success: false, error: err.message });
     }
 };
 
@@ -252,13 +494,12 @@ const searchInventory = async (req, res) => {
     const { query } = req.query;
     const { storeId } = req.params;
     try {
+        if (!storeId) return res.status(400).json({ message: "StoreId not valid", success: false });
+
         if (!query) {
             const result = await InventoryModel.find({ storeId });
             return res.status(200).json({ message: "Querry missing! Fetching all inventory", success: true, data: result });
         }
-
-        if (!storeId) return res.status(400).json({ message: "StoreId not valid", success: false });
-
         // Case-insensitive regex search across multiple fields
         const searchRegex = new RegExp(query, 'i');
 

@@ -13,7 +13,7 @@ router.post(
 
 //To get all schedules
 router.get(
-    '/store/:storeId',
+    '/get/:storeId',
     verifyToken,
     SchduleController.getAllSchedule
 
@@ -28,7 +28,7 @@ router.put(
 
 //Tp delete schedule
 router.delete(
-    '/delete/scheduleId/:id',
+    '/delete/:id',
     verifyToken,
     SchduleController.deleteSchedule
 )

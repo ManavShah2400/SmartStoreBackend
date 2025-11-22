@@ -19,4 +19,12 @@ router.post(
     SalesAndProfileController.addSales
 )
 
+//To delete a Sale
+router.delete(
+    '/delete/:id',
+    verifyToken,
+    authorizedRoles('Owner', 'Manager'),
+    SalesAndProfileController.deleteSales
+)
+
 module.exports = router;

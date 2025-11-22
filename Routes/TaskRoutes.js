@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require("../Middlewares/uservalidation");
-const authorizedRoles = require("../Middlewares/roleMiddleware");
+const authorizedRoles = require("../middlewares/roleMiddleware");
 const TaskController = require('../Controllers/TaskController');
 
 //To Search tasks
@@ -27,7 +27,7 @@ router.post(
 
 //To get All Tasks
 router.get(
-    '/storeId/:storeId',
+    '/get/:storeId',
     verifyToken,
     TaskController.getTasks
 )

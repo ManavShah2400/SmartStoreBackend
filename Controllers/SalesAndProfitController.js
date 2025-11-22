@@ -3,9 +3,13 @@ const OperatingCostModel = require('../Models/OperatingCost');
 const InvoiceModal = require('../Models/Invoice');
 const SalesModel = require('../Models/Sales');
 const moment = require("moment");
+const InventoryModel = require('../Models/Inventory');
 
 const getExpenseSummary = async (req, res) => {
     try {
+        const limit = parseInt(req.query.limit) || 5;
+        const page = parseInt(req.query.page) || 1;
+        const skip = (page - 1) * limit;
         const { storeId } = req.params;
         const { month } = req.query;
         const currentMonth = moment(month, "MMMM YYYY");
@@ -13,12 +17,12 @@ const getExpenseSummary = async (req, res) => {
         for (let i = 5; i >= 0; i--) {
             months.push(currentMonth.clone().subtract(i, "months"));
         }
-        if (!storeId) return res.status(404).json({ message: "StoreId is required", success: false });
+        if (!storeId) return res.status(404).json({ message: "Invalid Store Id", success: false });
         if (!month || typeof month !== 'string') return res.status(400).json({
             message: 'Invalid Month Year',
             success: false
         });
-        if (!storeId) return res.status(404).json({ message: "Store not found", success: false });
+
         const parsedDate = new Date(`${month} 1`);
         if (isNaN(parsedDate)) {
             return res.status(400).json({ error: 'Invalid month format' });
@@ -28,6 +32,24 @@ const getExpenseSummary = async (req, res) => {
         const startDate = new Date(parsedDate.getFullYear(), parsedDate.getMonth(), 1);
         const endDate = new Date(parsedDate.getFullYear(), parsedDate.getMonth() + 1, 1);
 
+        //Get Sales by month
+        const [data, total] = await Promise.all([
+            SalesModel.find({
+                storeId: new mongoose.Types.ObjectId(storeId),
+                from: { $gte: startDate },
+                to: { $lt: endDate }
+            }).sort({ from: -1 })
+                .skip(skip)
+                .limit(limit),
+
+            SalesModel.countDocuments({
+                storeId: new mongoose.Types.ObjectId(storeId),
+                from: { $gte: startDate },
+                to: { $lt: endDate }
+            })
+        ]);
+
+        const totalPages = Math.ceil(total / limit);
         //Get expense total
         const totalResult = await InvoiceModal.aggregate([
             {
@@ -154,6 +176,12 @@ const getExpenseSummary = async (req, res) => {
             storeId,
             success: true,
             month: month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+            sales: {
+                data: data,
+                totalPages: totalPages,
+                currentPage: page,
+                total: total
+            },
             totalExpense,
             netProfit,
             totalSales,
@@ -184,7 +212,24 @@ const addSales = async (req, res) => {
     }
 }
 
+const deleteSales = async (req, res) => {
+    const { id } = req.params;
+    try {
+        if (!id) return res.status(400).json({ message: "Invalid Id", success: false });
+
+        const deletedSale = await SalesModel.findByIdAndDelete(id);
+
+        if (!deletedSale) return res.status(400).json({ message: "Selected Sales Not Found", success: false });
+
+        res.status(200).json({ message: "Selected Sale Deleted Successfully", success: true });
+    } catch (err) {
+        console.log('Error:', err.message);
+        res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });
+    }
+}
+
 module.exports = {
     getExpenseSummary,
-    addSales
+    addSales,
+    deleteSales
 }

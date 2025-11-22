@@ -38,7 +38,6 @@ const OwnerDashboard = async (req, res) => {
                 }
             }
         ]);
-
         const purchaseData = await InvoiceModel.aggregate([
             {
                 $match: {
@@ -115,7 +114,7 @@ const OwnerDashboard = async (req, res) => {
             merge: mergedData
         }
 
-        res.status(200).json({ message: "Low Stock Inventory", success: true, data: result });
+        res.status(200).json({ message: `Dashboard for ${currentMonth}`, success: true, data: result });
     } catch (err) {
         res.status(500).json({ message: "Internal Server Error", success: false, error: err.message });
     }

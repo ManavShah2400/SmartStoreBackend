@@ -20,4 +20,12 @@ router.get(
     OperatingCostController.getOperatingCost
 )
 
+//Delete Cost
+router.delete(
+    '/delete/:id',
+    verifyToken,
+    authorizedRoles('Owner', 'Manager'),
+    OperatingCostController.deleteOperatingCost
+)
+
 module.exports = router;

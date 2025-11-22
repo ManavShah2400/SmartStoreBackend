@@ -30,7 +30,7 @@ router.get(
 
 //To get all Inventory
 router.get(
-    '/store/:storeId',
+    '/get/:storeId',
     verifyToken,
     authorizedRoles("Owner", "Manager"),
     InventoryController.getInventory
@@ -38,7 +38,7 @@ router.get(
 
 //To get all Low Inventory
 router.get(
-    '/store/low-stock/:storeId',
+    '/get/low-stock/:storeId',
     verifyToken,
     authorizedRoles('Owner', 'Manager'),
     InventoryController.getLowInventory
@@ -46,7 +46,7 @@ router.get(
 
 //To edit Inventory
 router.put(
-    '/item/:id',
+    '/edit/:storeId/:id',
     verifyToken,
     authorizedRoles("Owner", "Manager"),
     InventoryController.editInventory
@@ -54,14 +54,15 @@ router.put(
 
 //To delete Inventory
 router.delete(
-    '/item/:id',
+    '/delete/:id',
     verifyToken,
     authorizedRoles("Owner", "Manager"),
     InventoryController.deleteInventory
 );
 
+//To add bulk Inventory
 router.post(
-    '/store/:storeId/bulk-items',
+    '/:storeId/bulk-items',
     // verifyToken,
     // authorizedRoles('Owner', 'Manager'),
     InventoryController.bulkUpdateInventory

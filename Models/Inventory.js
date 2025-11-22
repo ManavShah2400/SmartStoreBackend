@@ -13,6 +13,13 @@ const inventorySchema = new Schema({
         ref: 'Store',
         required: true
     },
+    // Optional link to master list
+    masterItemId: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'MasterInventory',
+        required: false
+    },
+
     itemName: {
         type: String,
         required: true
@@ -29,6 +36,7 @@ const inventorySchema = new Schema({
         type: Number,
         required: true
     },
+    markup: {type: Number},
     stock: {
         type: Number,
         default: 0
@@ -43,7 +51,7 @@ const inventorySchema = new Schema({
     },
     status: {
         type: String,
-        enum: ['In Stock', 'Low Stock', 'Out of Stock', 'Discontinued'],
+        enum: ['Active', 'Discontinued'],
         required: true
     },
 }, {

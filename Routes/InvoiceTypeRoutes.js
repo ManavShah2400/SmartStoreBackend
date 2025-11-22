@@ -27,7 +27,7 @@ router.delete(
 
 //To get all type
 router.get(
-    '/store/:storeId',
+    '/get/:storeId',
     verifyToken,
     InvoiceTypeController.getAllInvoiceType
 )
